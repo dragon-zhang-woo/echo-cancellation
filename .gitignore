@@ -7,3 +7,4 @@ data/results/*
 !data/recordings/.gitkeep
 !data/results/.gitkeep
 .claude/
+CLAUDE.md/
