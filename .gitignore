@@ -1,1 +1,8 @@
-.claude/
+__pycache__/
+*.pyc
+*.pyo
+.ipynb_checkpoints/
+data/recordings/*
+data/results/*
+!data/recordings/.gitkeep
+!data/results/.gitkeep
