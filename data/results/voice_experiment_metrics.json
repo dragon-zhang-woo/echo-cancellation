@@ -1,0 +1,39 @@
+{
+  "sample_rate": 16000,
+  "duration_sec": 6.4499375,
+  "alpha": 0.3,
+  "delay_sec": 0.1,
+  "delay_samples": 1600,
+  "mu": 0.2,
+  "filter_order": 1664,
+  "iir": {
+    "mse": 8.728928465903619e-18,
+    "snr_before_db": 10.461700439453125,
+    "snr_after_db": 150.90240478515625,
+    "snr_improvement_db": 140.44070434570312
+  },
+  "fir": {
+    "mse": 7.919393270177572e-18,
+    "snr_before_db": 10.461700439453125,
+    "snr_after_db": 151.32508850097656,
+    "snr_improvement_db": 140.86338806152344
+  },
+  "nlms": {
+    "mse": 2.534106170060113e-05,
+    "snr_before_db": 10.461663246154785,
+    "snr_after_db": 26.27643394470215,
+    "snr_improvement_db": 15.814770698547363
+  },
+  "paths": {
+    "voice_wav": "F:\\学习资料\\大二下资料\\信号与系统\\综合-探索实验附件\\data\\recordings\\my_voice.wav",
+    "original": "F:\\学习资料\\大二下资料\\信号与系统\\综合-探索实验附件\\data\\results\\voice_original.wav",
+    "echo": "F:\\学习资料\\大二下资料\\信号与系统\\综合-探索实验附件\\data\\results\\voice_echo.wav",
+    "iir": "F:\\学习资料\\大二下资料\\信号与系统\\综合-探索实验附件\\data\\results\\voice_cleaned_iir.wav",
+    "fir": "F:\\学习资料\\大二下资料\\信号与系统\\综合-探索实验附件\\data\\results\\voice_cleaned_fir.wav",
+    "nlms": "F:\\学习资料\\大二下资料\\信号与系统\\综合-探索实验附件\\data\\results\\voice_cleaned_nlms.wav",
+    "known_plot": "F:\\学习资料\\大二下资料\\信号与系统\\综合-探索实验附件\\data\\results\\voice_known_comparison.png",
+    "fir_plot": "F:\\学习资料\\大二下资料\\信号与系统\\综合-探索实验附件\\data\\results\\voice_fir_comparison.png",
+    "adaptive_plot": "F:\\学习资料\\大二下资料\\信号与系统\\综合-探索实验附件\\data\\results\\voice_adaptive_comparison.png",
+    "error_plot": "F:\\学习资料\\大二下资料\\信号与系统\\综合-探索实验附件\\data\\results\\voice_adaptive_error_curve.png"
+  }
+}
