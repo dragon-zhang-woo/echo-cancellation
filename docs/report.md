@@ -51,22 +51,22 @@ x_hat[n] = y[n] - alpha * x_hat[n-D]
 
 ### 2.3 参数未知时的自适应滤波
 
-未知回波参数时，实验采用自适应滤波思路。以原始信号作为参考输入 `reference`，带回波信号作为期望信号 `desired`，自适应滤波器学习回波路径，误差信号作为消除回波后的输出。
+未知回波参数时，实验采用自适应滤波思路。以原始信号作为参考输入 `reference`，以 `echo_signal - reference` 作为待学习的回波分量 `desired_echo`。自适应滤波器先估计回波路径输出，再从带回波信号中减去估计回波，得到消除后的语音。
 
 LMS 更新公式为：
 
 ```text
 w[n+1] = w[n] + mu * e[n] * x_vec[n]
-e[n] = d[n] - w[n]^T * x_vec[n]
+e_echo[n] = d_echo[n] - w[n]^T * x_vec[n]
 ```
 
 NLMS 在 LMS 基础上用输入能量归一化步长：
 
 ```text
-w[n+1] = w[n] + mu / (eps + ||x_vec[n]||^2) * e[n] * x_vec[n]
+w[n+1] = w[n] + mu / (eps + ||x_vec[n]||^2) * e_echo[n] * x_vec[n]
 ```
 
-NLMS 对输入幅度变化更稳健，因此作为本实验未知参数场景的默认方法。评价自适应滤波效果时，需要跳过前 `filter_order` 个样本，因为这一段属于滤波器权重尚未收敛的暂态区间。
+NLMS 对输入幅度变化更稳健，因此作为本实验未知参数场景的默认方法。`error_curve` 记录的是残余回波能量收敛曲线；评价自适应滤波效果时，需要跳过前 `filter_order` 个样本，因为这一段属于滤波器权重尚未收敛的暂态区间。
 
 ## 三、实验代码
 
@@ -104,13 +104,11 @@ return cleaned.astype(np.float32)
 NLMS 自适应滤波：
 
 ```python
-x = reference[n:n - self.order:-1]
-y = np.dot(self.weights, x)
-e = desired[n] - y
-norm = eps + np.dot(x, x)
-self.weights += (self.mu / norm) * e * x
-output[n] = e
-error_curve[n] = e * e
+desired_echo = echo_signal - reference
+estimated_echo, _, error_curve = adaptive_filter.adapt(
+    reference, desired_echo, algorithm="nlms"
+)
+cleaned = echo_signal - estimated_echo
 ```
 
 ## 四、实验结果
@@ -147,7 +145,7 @@ python src/main.py
 | --- | --- | --- |
 | 单重回波 + IIR 逆滤波 | MSE 接近 `1e-15` | 已知参数下几乎完全恢复 |
 | 单重回波 + FIR 近似逆滤波 | MSE 小于 `1e-5` | 截断近似有效，但不如 IIR 精确 |
-| 单重回波 + NLMS | 稳态 MSE 小于 `0.01` | 权重收敛后可明显削弱回波 |
+| 单重回波 + NLMS | 稳态 SNR 改善大于 `20 dB` | 权重收敛后可明显削弱回波 |
 | 参数估计 | 延迟误差小于 10 ms | 对白噪声/语音类信号可靠 |
 | SNR 改善 | 大于 10 dB | 消除后噪声分量显著降低 |
 

@@ -1,28 +1,28 @@
 {
   "sample_rate": 16000,
   "duration_sec": 6.4499375,
-  "alpha": 0.3,
+  "alpha": 0.8,
   "delay_sec": 0.1,
   "delay_samples": 1600,
   "mu": 0.2,
   "filter_order": 1664,
   "iir": {
-    "mse": 8.728928465903619e-18,
-    "snr_before_db": 10.461700439453125,
-    "snr_after_db": 150.90240478515625,
-    "snr_improvement_db": 140.44070434570312
+    "mse": 3.2170585936370246e-17,
+    "snr_before_db": 1.9423259194462212,
+    "snr_after_db": 145.23742612338503,
+    "snr_improvement_db": 143.29510020370162
   },
   "fir": {
-    "mse": 7.919393270177572e-18,
-    "snr_before_db": 10.461700439453125,
-    "snr_after_db": 151.32508850097656,
-    "snr_improvement_db": 140.86338806152344
+    "mse": 1.0949696891632145e-06,
+    "snr_before_db": 1.9423259194462212,
+    "snr_after_db": 39.91799486280951,
+    "snr_improvement_db": 37.97566894083698
   },
   "nlms": {
-    "mse": 2.534106170060113e-05,
-    "snr_before_db": 10.461663246154785,
-    "snr_after_db": 26.27643394470215,
-    "snr_improvement_db": 15.814770698547363
+    "mse": 0.00018020308219406515,
+    "snr_before_db": 1.9422896318390355,
+    "snr_after_db": 17.757059890283056,
+    "snr_improvement_db": 15.814770255654393
   },
   "paths": {
     "voice_wav": "F:\\学习资料\\大二下资料\\信号与系统\\综合-探索实验附件\\data\\recordings\\my_voice.wav",

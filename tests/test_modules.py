@@ -8,8 +8,16 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'src'))
 import numpy as np
 from echo_generator import EchoGenerator
 from echo_canceller import EchoCanceller
-from adaptive_filter import EchoCancellerAdaptive
+from adaptive_filter import AdaptiveFilter, EchoCancellerAdaptive
 from evaluator import Evaluator
+
+
+def assert_raises(exc_type, func, *args, **kwargs):
+    try:
+        func(*args, **kwargs)
+    except exc_type:
+        return
+    raise AssertionError(f"Expected {exc_type.__name__} from {func.__name__}")
 
 
 def test_echo_generator():
@@ -107,14 +115,52 @@ def test_adaptive_filter():
 
     cleaned, error_curve = canceller.cancel(
         original, echo, filter_order=filter_order,
-        mu=0.1, algorithm="nlms"
+        mu=0.5, algorithm="nlms"
     )
 
     steady = len(cleaned) * 3 // 4
     steady_mse = Evaluator.mse(original[steady:], cleaned[steady:])
-    assert steady_mse < 0.01, f"NLMS steady-state MSE too large: {steady_mse}"
+    steady_imp = Evaluator.snr_improvement(original[steady:],
+                                           echo[steady:],
+                                           cleaned[steady:])
+    assert steady_mse < 1e-4, \
+        f"NLMS steady-state MSE too large: {steady_mse}"
+    assert steady_imp > 20, \
+        f"NLMS should improve steady-state SNR by >20 dB, got {steady_imp:.2f}"
+    assert np.mean(error_curve[steady:]) < 1e-4, \
+        "NLMS echo-residual objective should converge"
 
-    print(f"[PASS] AdaptiveFilter (steady-state MSE={steady_mse:.4f})")
+    print(f"[PASS] AdaptiveFilter "
+          f"(steady-state MSE={steady_mse:.6f}, "
+          f"SNR improvement={steady_imp:.2f} dB)")
+
+
+def test_adaptive_filter_identifies_echo_path():
+    sr = 16000
+    gen = EchoGenerator(sr)
+
+    rng = np.random.RandomState(77)
+    original = (rng.randn(sr * 3) * 0.1).astype(np.float32)
+
+    alpha, delay_sec = 0.5, 0.1
+    D = int(delay_sec * sr)
+    echo = gen.add_single_echo(original, alpha, delay_sec)
+    desired_echo = echo - original
+    filter_order = D + 64
+
+    adaptive = AdaptiveFilter(filter_order, mu=0.5)
+    _, residual, _ = adaptive.adapt(original, desired_echo,
+                                   algorithm="nlms")
+
+    peak = int(np.argmax(np.abs(adaptive.weights)))
+    assert abs(peak - D) <= 1, \
+        f"Echo-path peak should be near D={D}, got {peak}"
+    assert abs(adaptive.weights[D] - alpha) < 0.05, \
+        f"Estimated alpha should be near {alpha}, got {adaptive.weights[D]:.3f}"
+    assert Evaluator.mse(np.zeros_like(residual[-sr:]), residual[-sr:]) < 1e-4
+
+    print(f"[PASS] Adaptive echo-path identification "
+          f"(peak={peak}, weight={adaptive.weights[D]:.3f})")
 
 
 def test_lms_nlms_comparison():
@@ -136,7 +182,7 @@ def test_lms_nlms_comparison():
     )
     _, nlms_error = canceller.cancel(
         original, echo, filter_order=filter_order,
-        mu=0.1, algorithm="nlms"
+        mu=0.5, algorithm="nlms"
     )
 
     steady = len(original) * 3 // 4
@@ -171,11 +217,34 @@ def test_parameter_estimation():
         f"Delay estimate error too large: true={D_true}, estimated={D_est}"
 
     alpha_est = canceller.estimate_alpha(echo, D_est)
-    assert abs(alpha_est - alpha_true) < 0.2, \
+    assert abs(alpha_est - alpha_true) < 0.05, \
         f"Alpha estimate error: true={alpha_true}, estimated={alpha_est:.3f}"
 
     print(f"[PASS] Parameter estimation (D: {D_true}->{D_est}, "
           f"alpha: {alpha_true}->{alpha_est:.3f})")
+
+
+def test_edge_case_validation():
+    sr = 16000
+    gen = EchoGenerator(sr)
+    known = EchoCanceller(sr)
+    adaptive = EchoCancellerAdaptive(sr)
+
+    signal = np.ones(sr, dtype=np.float32) * 0.1
+
+    assert_raises(ValueError, gen.add_single_echo, signal, 0.5, 0.0)
+    assert_raises(ValueError, gen.add_single_echo, signal, 0.5, -0.1)
+    assert_raises(ValueError, gen.add_reverberation, signal, 0.0)
+    assert_raises(ValueError, known.inverse_filter, signal, 1.0, 10)
+    assert_raises(ValueError, known.inverse_filter, signal, 0.5, 0)
+    assert_raises(ValueError, adaptive.cancel, signal, signal[:-1])
+    assert_raises(ValueError, adaptive.cancel, signal, signal,
+                  filter_order=32, algorithm="bad")
+    assert_raises(ValueError, Evaluator.mse,
+                  np.array([], dtype=np.float32),
+                  np.array([], dtype=np.float32))
+
+    print("[PASS] Edge-case validation")
 
 
 def test_snr_metrics():
@@ -236,8 +305,10 @@ if __name__ == "__main__":
     test_multi_echo_generation()
     test_inverse_filter_fir()
     test_adaptive_filter()
+    test_adaptive_filter_identifies_echo_path()
     test_lms_nlms_comparison()
     test_parameter_estimation()
+    test_edge_case_validation()
     test_snr_metrics()
     test_main_script_runs()
     print("\n" + "=" * 50)

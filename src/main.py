@@ -132,11 +132,12 @@ def demo_unknown_params():
     print(f"自适应滤波器阶数: {filter_order}")
     cleaned, error_curve = canceller.cancel(
         original, echo_signal, filter_order=filter_order,
-        mu=0.05, algorithm="nlms"
+        mu=0.5, algorithm="nlms"
     )
 
-    # 跳过前 filter_order 个样本的暂态
-    valid_start = filter_order
+    # 跳过滤波器权重尚未充分收敛的暂态区间
+    valid_start = min(max(filter_order, len(original) * 3 // 4),
+                      len(original) - 1)
     mse_val = evaluator.mse(original[valid_start:], cleaned[valid_start:])
     imp = evaluator.snr_improvement(original[valid_start:],
                                     echo_signal[valid_start:],

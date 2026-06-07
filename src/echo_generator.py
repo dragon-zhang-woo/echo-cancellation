@@ -11,25 +11,20 @@ class EchoGenerator:
 
     def add_single_echo(self, signal: np.ndarray, alpha: float,
                         delay_sec: float) -> np.ndarray:
-        """添加单重回波: y[n] = x[n] + alpha * x[n-D]
+        """添加单重回波: y[n] = x[n] + alpha * x[n-D]"""
+        signal = self._validate_signal(signal)
+        delay_samples = self._delay_to_samples(delay_sec, len(signal))
+        if not np.isfinite(alpha):
+            raise ValueError("alpha 必须为有限数")
 
-        Args:
-            signal: 原始语音信号
-            alpha: 衰减系数 (0 < alpha < 1)
-            delay_sec: 延迟时间（秒）
-        Returns:
-            带回波的语音信号
-        """
-        D = int(delay_sec * self.sr)
-        if D >= len(signal):
-            raise ValueError("延迟时间过长，不能超过信号时长")
         echo = np.zeros_like(signal)
-        echo[D:] = signal[:-D]
-        return signal + alpha * echo
+        echo[delay_samples:] = signal[:-delay_samples]
+        result = signal + alpha * echo
+        return result.astype(np.float32)
 
     def add_multi_echo(self, signal: np.ndarray,
                        params: list[tuple[float, float]]) -> np.ndarray:
-        """添加多重回波
+        """添加多重回波。
 
         Args:
             signal: 原始语音信号
@@ -37,36 +32,55 @@ class EchoGenerator:
         Returns:
             带回波的语音信号
         """
-        result = signal.copy().astype(np.float64)
+        signal = self._validate_signal(signal)
+        result = signal.copy()
         for alpha, delay_sec in params:
-            D = int(delay_sec * self.sr)
-            if D >= len(signal):
-                raise ValueError(f"延迟时间 {delay_sec}s 过长")
+            if not np.isfinite(alpha):
+                raise ValueError("alpha 必须为有限数")
+            delay_samples = self._delay_to_samples(delay_sec, len(signal))
             echo = np.zeros_like(signal)
-            echo[D:] = signal[:-D]
+            echo[delay_samples:] = signal[:-delay_samples]
             result += alpha * echo
         return result.astype(np.float32)
 
     def add_reverberation(self, signal: np.ndarray,
                           rt60: float = 0.5) -> np.ndarray:
-        """添加简单混响效果（Schroeder 混响器的简化版）
-        y[n] = x[n] + sum_{k=1}^K g^k * x[n - k*D0]
+        """添加简单混响效果（Schroeder 混响器的简化版）。
 
-        Args:
-            signal: 原始语音信号
-            rt60: 混响时间（秒）
-        Returns:
-            加混响后的语音信号
+        y[n] = x[n] + sum_{k=1}^K g^k * x[n - k*D0]
         """
-        D0 = int(0.05 * self.sr)  # 50ms 基础延迟
+        signal = self._validate_signal(signal)
+        if not np.isfinite(rt60) or rt60 <= 0:
+            raise ValueError("rt60 必须为正的有限数")
+
+        delay_base = max(1, int(0.05 * self.sr))
         num_echoes = int(rt60 / 0.05)
-        g = 10 ** (-3 * 0.05 / rt60)  # 使 RT60 时间后衰减 60dB
-        result = signal.copy().astype(np.float64)
+        gain = 10 ** (-3 * 0.05 / rt60)
+        result = signal.copy()
         for k in range(1, num_echoes + 1):
-            d = k * D0
-            if d >= len(signal):
+            delay_samples = k * delay_base
+            if delay_samples >= len(signal):
                 break
             echo = np.zeros_like(signal)
-            echo[d:] = signal[:-d]
-            result += (g ** k) * echo
+            echo[delay_samples:] = signal[:-delay_samples]
+            result += (gain ** k) * echo
         return result.astype(np.float32)
+
+    @staticmethod
+    def _validate_signal(signal: np.ndarray) -> np.ndarray:
+        signal = np.asarray(signal, dtype=np.float64)
+        if signal.ndim != 1:
+            raise ValueError("音频信号必须是一维数组")
+        if len(signal) == 0:
+            raise ValueError("音频信号不能为空")
+        return signal
+
+    def _delay_to_samples(self, delay_sec: float, signal_length: int) -> int:
+        if not np.isfinite(delay_sec) or delay_sec <= 0:
+            raise ValueError("delay_sec 必须为正的有限数")
+        delay_samples = int(delay_sec * self.sr)
+        if delay_samples <= 0:
+            raise ValueError("delay_sec 对当前采样率过小")
+        if delay_samples >= signal_length:
+            raise ValueError("延迟时间过长，不能超过信号时长")
+        return delay_samples

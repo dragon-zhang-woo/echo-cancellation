@@ -91,31 +91,11 @@ def metrics(original: np.ndarray, echo: np.ndarray, cleaned: np.ndarray,
     }
 
 
-def nlms_echo_path_cancel(reference: np.ndarray, echo_signal: np.ndarray,
-                          filter_order: int, mu: float,
-                          eps: float = 1e-6) -> tuple[np.ndarray, np.ndarray]:
-    """Estimate the echo component with NLMS and subtract it from echo_signal."""
-    n_samples = len(reference)
-    weights = np.zeros(filter_order, dtype=np.float64)
-    cleaned = echo_signal.copy().astype(np.float32)
-    error_curve = np.zeros(n_samples, dtype=np.float32)
-    desired_echo = (echo_signal - reference).astype(np.float64)
-
-    for n in range(filter_order, n_samples):
-        x_vec = reference[n:n - filter_order:-1].astype(np.float64)
-        echo_est = float(np.dot(weights, x_vec))
-        error = desired_echo[n] - echo_est
-        weights += (mu / (eps + float(np.dot(x_vec, x_vec)))) * error * x_vec
-        cleaned[n] = echo_signal[n] - echo_est
-        error_curve[n] = error * error
-
-    return cleaned, error_curve
-
-
 def run_parameter_scan(original: np.ndarray) -> tuple[list[dict[str, float]], dict[str, float]]:
     """Scan echo and NLMS parameters on a bounded segment."""
     generator = EchoGenerator(SR)
     known = EchoCanceller(SR)
+    adaptive = EchoCancellerAdaptive(SR)
     scan_signal = original[: min(len(original), 4 * SR)]
     rows: list[dict[str, float]] = []
 
@@ -132,11 +112,12 @@ def run_parameter_scan(original: np.ndarray) -> tuple[list[dict[str, float]], di
 
             for mu in (0.01, 0.05, 0.1, 0.2):
                 filter_order = min(delay_samples + 64, len(scan_signal) - 2)
-                cleaned, error_curve = nlms_echo_path_cancel(
+                cleaned, error_curve = adaptive.cancel(
                     scan_signal,
                     echo,
                     filter_order=filter_order,
                     mu=mu,
+                    algorithm="nlms",
                 )
                 nlms_metrics = metrics(scan_signal, echo, cleaned, filter_order)
                 tail_error = float(np.mean(error_curve[len(error_curve) * 3 // 4:]))
@@ -192,6 +173,7 @@ def run_final_experiment(original: np.ndarray, best: dict[str, float]) -> dict[s
     audio = AudioIO(SR)
     generator = EchoGenerator(SR)
     known = EchoCanceller(SR)
+    adaptive = EchoCancellerAdaptive(SR)
     visualizer = Visualizer()
 
     alpha = float(best["alpha"])
@@ -203,11 +185,12 @@ def run_final_experiment(original: np.ndarray, best: dict[str, float]) -> dict[s
     echo = generator.add_single_echo(original, alpha, delay_sec)
     cleaned_iir = known.inverse_filter(echo, alpha, delay_samples)
     cleaned_fir = known.inverse_filter_fir(echo, alpha, delay_samples)
-    cleaned_nlms, error_curve = nlms_echo_path_cancel(
+    cleaned_nlms, error_curve = adaptive.cancel(
         original,
         echo,
         filter_order=filter_order,
         mu=mu,
+        algorithm="nlms",
     )
 
     RESULTS_DIR.mkdir(parents=True, exist_ok=True)

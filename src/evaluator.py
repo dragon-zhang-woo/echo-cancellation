@@ -12,16 +12,20 @@ class Evaluator:
     @staticmethod
     def mse(original: np.ndarray, processed: np.ndarray) -> float:
         """均方误差 (Mean Squared Error)"""
-        return np.mean((original - processed) ** 2)
+        original, processed = Evaluator._validate_pair(original, processed)
+        return float(np.mean((original - processed) ** 2))
 
     @staticmethod
     def snr(signal: np.ndarray, noise: np.ndarray) -> float:
         """信噪比 (dB)"""
-        power_signal = np.mean(signal ** 2)
-        power_noise = np.mean(noise ** 2)
+        signal, noise = Evaluator._validate_pair(signal, noise)
+        power_signal = float(np.mean(signal ** 2))
+        power_noise = float(np.mean(noise ** 2))
         if power_noise == 0:
-            return float('inf')
-        return 10 * np.log10(power_signal / power_noise)
+            return float("inf")
+        if power_signal == 0:
+            return float("-inf")
+        return float(10 * np.log10(power_signal / power_noise))
 
     @staticmethod
     def snr_improvement(original: np.ndarray, echo: np.ndarray,
@@ -32,11 +36,24 @@ class Evaluator:
         SNR_after  = SNR(original, cleaned - original)
         improvement = SNR_after - SNR_before
         """
+        original, echo = Evaluator._validate_pair(original, echo)
+        _, cleaned = Evaluator._validate_pair(original, cleaned)
         noise_before = echo - original
         noise_after = cleaned - original
         snr_before = Evaluator.snr(original, noise_before)
         snr_after = Evaluator.snr(original, noise_after)
-        return snr_after - snr_before
+        return float(snr_after - snr_before)
+
+    @staticmethod
+    def _validate_pair(a: np.ndarray,
+                       b: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        a = np.asarray(a, dtype=np.float64)
+        b = np.asarray(b, dtype=np.float64)
+        if a.shape != b.shape:
+            raise ValueError("输入数组形状必须一致")
+        if a.size == 0:
+            raise ValueError("输入数组不能为空")
+        return a, b
 
 
 class Visualizer:
@@ -61,8 +78,8 @@ class Visualizer:
         """绘制幅度谱"""
         if ax is None:
             _, ax = plt.subplots(figsize=(10, 3))
-        N = len(signal)
-        freq = np.fft.rfftfreq(N, 1 / sr)
+        n_samples = len(signal)
+        freq = np.fft.rfftfreq(n_samples, 1 / sr)
         spectrum = np.abs(np.fft.rfft(signal))
         ax.plot(freq, 20 * np.log10(spectrum + 1e-10), linewidth=0.5)
         ax.set_xlabel("Frequency (Hz)")

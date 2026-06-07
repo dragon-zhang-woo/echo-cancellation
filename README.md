@@ -65,11 +65,11 @@ $$w[n+1] = w[n] + \mu \cdot e[n] \cdot x[n]$$
 $$e[n] = d[n] - w^T[n] \cdot x[n]$$
 
 其中：
-- $d[n]$：期望信号（带回波的信号）
+- $d[n]$：待学习目标。本实验中取回波分量 $d_{echo}[n] = y[n] - x[n]$
 - $x[n]$：参考信号（原始信号）
 - $w[n]$：$N$ 阶自适应滤波器权系数
 - $\mu$：收敛步长（$0 < \mu < \frac{2}{\lambda_{\max}}$）
-- $e[n]$：误差信号（消除回波后的输出）
+- $e[n]$：残余回波误差。消除后的输出为 $\hat{x}[n] = y[n] - w^T[n]x_{vec}[n]$
 
 NLMS（归一化 LMS）改进：
 
@@ -88,6 +88,7 @@ $$w[n+1] = w[n] + \frac{\mu}{\epsilon + \|x[n]\|^2} \cdot e[n] \cdot x[n]$$
 | matplotlib | 时域/频域波形可视化  |
 | soundfile   | 高质量音频文件读写   |
 | imageio-ffmpeg | M4A 录音转 WAV      |
+| python-docx | 生成 Word 实验报告 |
 
 ### 环境配置
 
@@ -120,7 +121,7 @@ echo-cancellation/
 │   ├── __init__.py
 │   ├── audio_io.py              # 音频录制、播放、读写（成员B）
 │   ├── echo_generator.py        # 回波产生器（成员C）
-│   ├── echo_canceller.py        # 回波消除器（已知参数逆滤波 + LMS/NLMS）（成员C、D）
+│   ├── echo_canceller.py        # 回波消除器（已知参数逆滤波 + 参数估计）（成员C）
 │   ├── adaptive_filter.py       # LMS/NLMS 自适应滤波器核心（成员D）
 │   ├── evaluator.py             # 效果评估与可视化（成员B、D）
 │   └── main.py                  # 主程序入口（成员A）
@@ -156,7 +157,7 @@ echo-cancellation/
 | `voice_parameter_scan.csv` | 参数扫描结果 |
 | `voice_experiment_metrics.json` | 最终实验指标 |
 
-本次真实录音实验最终选定参数为 `alpha=0.3`、`delay=0.1s`、`mu=0.2`、`filter_order=1664`。稳态指标显示：IIR 逆滤波 SNR 改善约 `140.44 dB`，FIR 近似逆滤波约 `140.86 dB`，NLMS 自适应消除约 `15.81 dB`。
+本次真实录音实验最终选定参数为 `alpha=0.8`、`delay=0.1s`、`mu=0.2`、`filter_order=1664`。稳态指标显示：IIR 逆滤波 SNR 改善约 `143.30 dB`，FIR 近似逆滤波约 `37.98 dB`，NLMS 自适应消除约 `15.81 dB`。
 
 ---
 
@@ -239,10 +240,16 @@ class AdaptiveFilter:
     def __init__(self, filter_order: int, mu: float):
         """初始化自适应滤波器"""
 
+    def adapt(self, reference: np.ndarray,
+              desired: np.ndarray,
+              algorithm: str = "nlms") -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        """系统辨识接口
+        返回 (estimated, residual, error_curve)"""
+
     def lms(self, reference: np.ndarray,
             desired: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         """LMS 自适应滤波
-        返回 (output, error_curve)"""
+        返回 (residual, error_curve)"""
 
     def nlms(self, reference: np.ndarray,
              desired: np.ndarray,
@@ -253,11 +260,11 @@ class EchoCancellerAdaptive:
     def cancel(self, reference: np.ndarray, echo_signal: np.ndarray,
                filter_order: int, mu: float,
                algorithm: str = "nlms") -> tuple[np.ndarray, np.ndarray]:
-        """自适应回波消除
+        """学习 echo_signal - reference 回波分量并从 echo_signal 中扣除
         返回 (cleaned_signal, error_curve)"""
 
-    def estimate_delay(self, signal: np.ndarray,
-                       sr: int) -> int:
+    def estimate_delay_autocorr(self, signal: np.ndarray,
+                                sr: int) -> int:
         """通过自相关法估计回波延迟 D"""
 ```
 
@@ -323,7 +330,7 @@ class EchoCancellerAdaptive:
 | 实现 `AdaptiveFilter.lms()` — 标准 LMS 算法                | 1 天     |
 | 实现 `AdaptiveFilter.nlms()` — 归一化 LMS（提高收敛速度）  | 半天     |
 | 实现 `EchoCancellerAdaptive.cancel()` — 自适应回波消除封装 | 半天     |
-| 实现 `estimate_delay()` — 自相关法估计延迟 D               | 半天     |
+| 实现 `estimate_delay_autocorr()` — 自相关法估计延迟 D      | 半天     |
 | 研究步长 $\mu$ 和滤波器阶数 $N$ 对收敛性能的影响         | 1 天     |
 | 不同场景对比测试（单回波/多回波，不同 $\alpha$, $\tau$） | 半天     |
 | 编写本模块单元测试                                         | 半天     |
@@ -406,9 +413,9 @@ Phase 4: 优化与报告          Day 9–10  ████████
 
 无需显式估计参数，让滤波器自动学习回波路径：
 
-- 将原始信号作为参考输入 $x[n]$，带回波信号作为期望信号 $d[n]$
+- 将原始信号作为参考输入 $x[n]$，将带回波信号与原始信号的差 $y[n]-x[n]$ 作为待学习的回波分量
 - LMS 算法自动调整 FIR 滤波器权系数，使其逼近回波路径的冲激响应
-- 权系数收敛后，误差信号 $e[n]$ 即为消除回波后的信号
+- 权系数收敛后，用带回波信号减去估计回波，得到消除后的信号
 - NLMS 通过归一化步长提高收敛速度和稳定性
 
 #### 3. 频率域方法
