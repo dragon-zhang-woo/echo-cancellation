@@ -432,16 +432,18 @@ Phase 4: 优化与报告          Day 9–10  ████████
 
 ## 交付物清单
 
-- [ ] 项目源代码（含注释）
-- [ ] 原始语音文件（至少 3 段）
-- [ ] 带回波语音文件
-- [ ] 消除回波后的语音文件
-- [ ] 对比波形图（时域 + 频谱）
-- [ ] 客观评价指标（MSE、SNR 改善量）
-- [ ] 主观听音测试结果（MOS 评分）
-- [ ] 参数优化曲线
-- [ ] 实验报告（Word + PDF）
-- [ ] 小组分工说明
+- [x] 项目源代码（含注释）
+- [x] 真实原始语音文件：`my_voice.m4a`
+- [x] 转码后的实验输入：`data/recordings/my_voice.wav`
+- [x] 带回波语音文件：`data/results/voice_echo.wav`
+- [x] 消除回波后的语音文件：`voice_cleaned_iir.wav`、`voice_cleaned_fir.wav`、`voice_cleaned_nlms.wav`
+- [x] 对比波形图（时域 + 频谱）：`data/results/voice_*_comparison.png`
+- [x] 客观评价指标（MSE、SNR 改善量）：`data/results/voice_experiment_metrics.json`
+- [x] 参数优化结果：`data/results/voice_parameter_scan.csv`、`data/results/voice_parameter_scan.png`
+- [x] 实验报告（Word）：`docs/综合探索实验报告_张航晨.docx`
+- [x] 小组分工说明：已写入报告，除本人外其余成员保留“待填写”
+- [ ] 主观听音测试结果（MOS 评分）：需小组成员实际回放后补充
+- [ ] PDF 版报告：如课程要求 PDF，可由 Word 报告另行导出
 
 ---
 
