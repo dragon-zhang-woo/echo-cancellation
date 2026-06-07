@@ -46,7 +46,7 @@ $$H(z) = 1 + \alpha z^{-D}$$
 
 逆滤波器：
 
-$$\hat{x}[n] = y[n] - \alpha \cdot y[n - D]$$
+$$\hat{x}[n] = y[n] - \alpha \cdot \hat{x}[n - D]$$
 
 逆系统函数：
 
@@ -87,11 +87,25 @@ $$w[n+1] = w[n] + \frac{\mu}{\epsilon + \|x[n]\|^2} \cdot e[n] \cdot x[n]$$
 | sounddevice | 实时录音与回放       |
 | matplotlib | 时域/频域波形可视化  |
 | soundfile   | 高质量音频文件读写   |
+| imageio-ffmpeg | M4A 录音转 WAV      |
 
 ### 环境配置
 
 ```bash
-pip install numpy scipy sounddevice matplotlib soundfile
+pip install -r requirements.txt
+```
+
+### 常用命令
+
+```bash
+# 运行全部模块测试
+python tests/test_modules.py
+
+# 运行默认演示
+python src/main.py
+
+# 基于 my_voice.m4a 运行完整真实录音实验并生成 Word 报告
+python scripts/run_voice_experiment.py
 ```
 
 ---
@@ -115,9 +129,34 @@ echo-cancellation/
 │   └── results/                 # 处理结果输出
 ├── tests/
 │   └── test_modules.py          # 单元测试
+├── scripts/
+│   └── run_voice_experiment.py  # 真实录音实验、参数扫描、报告生成
 └── docs/
-    └── report.md                # 实验报告（成员A汇总）
+    ├── report.md                # Markdown 实验报告（成员A汇总）
+    └── 综合探索实验报告_张航晨.docx # 基于真实录音生成的 Word 报告
 ```
+
+---
+
+## 真实录音实验结果
+
+已使用 `my_voice.m4a` 完成真实语音实验。脚本会先转码生成 `data/recordings/my_voice.wav`，再运行单重回波产生、已知参数 IIR/FIR 逆滤波消除、NLMS 自适应消除和参数扫描。
+
+主要输出位于 `data/results/`：
+
+| 文件 | 含义 |
+| ---- | ---- |
+| `voice_original.wav` | 转码、裁剪和归一化后的原始语音 |
+| `voice_echo.wav` | 加入回波后的语音 |
+| `voice_cleaned_iir.wav` | IIR 逆滤波消除结果 |
+| `voice_cleaned_fir.wav` | FIR 近似逆滤波消除结果 |
+| `voice_cleaned_nlms.wav` | NLMS 自适应消除结果 |
+| `voice_*_comparison.png` | 时域和频域对比图 |
+| `voice_adaptive_error_curve.png` | NLMS 误差收敛曲线 |
+| `voice_parameter_scan.csv` | 参数扫描结果 |
+| `voice_experiment_metrics.json` | 最终实验指标 |
+
+本次真实录音实验最终选定参数为 `alpha=0.3`、`delay=0.1s`、`mu=0.2`、`filter_order=1664`。稳态指标显示：IIR 逆滤波 SNR 改善约 `140.44 dB`，FIR 近似逆滤波约 `140.86 dB`，NLMS 自适应消除约 `15.81 dB`。
 
 ---
 
@@ -186,7 +225,7 @@ class EchoCanceller:
     def inverse_filter(self, echo_signal: np.ndarray,
                        alpha: float, delay_samples: int) -> np.ndarray:
         """已知参数的逆滤波器消除回波
-        x_hat[n] = y[n] - alpha * y[n-D]"""
+        x_hat[n] = y[n] - alpha * x_hat[n-D]"""
 
     def estimate_parameters(self, echo_signal: np.ndarray,
                             sr: int) -> tuple[float, int]:

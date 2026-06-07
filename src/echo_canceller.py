@@ -40,19 +40,14 @@ class EchoCanceller:
             消除回波后的信号
         """
         cleaned = echo_signal.copy().astype(np.float64)
-        sign = -1.0
-        power = 1.0
-        residual = echo_signal.copy().astype(np.float64)
         for k in range(1, 20):  # FIR 截断
-            power *= alpha
-            sign *= -1.0
+            coeff = (-alpha) ** k
             d = k * delay_samples
             if d >= len(echo_signal):
                 break
             shifted = np.zeros_like(echo_signal)
             shifted[d:] = echo_signal[:-d]
-            residual = sign * power * shifted
-            cleaned += residual
+            cleaned += coeff * shifted
         return cleaned.astype(np.float32)
 
     def estimate_alpha(self, echo_signal: np.ndarray,

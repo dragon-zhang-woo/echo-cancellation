@@ -1,5 +1,7 @@
 """效果评估与可视化 —— 成员B、D 负责"""
 
+from pathlib import Path
+
 import numpy as np
 import matplotlib.pyplot as plt
 
@@ -71,7 +73,9 @@ class Visualizer:
     @staticmethod
     def plot_comparison(original: np.ndarray, echo: np.ndarray,
                         cleaned: np.ndarray, sr: int,
-                        title: str = "Comparison") -> None:
+                        title: str = "Comparison",
+                        save_path: str | None = None,
+                        show: bool = True) -> None:
         """三信号时域 + 频谱对比图"""
         fig, axes = plt.subplots(3, 2, figsize=(14, 10))
         fig.suptitle(title, fontsize=14)
@@ -86,17 +90,31 @@ class Visualizer:
                                      ax=axes[i, 1])
 
         plt.tight_layout()
-        plt.show()
+        if save_path is not None:
+            Path(save_path).parent.mkdir(parents=True, exist_ok=True)
+            fig.savefig(save_path, dpi=150)
+        if show:
+            plt.show()
+        else:
+            plt.close(fig)
 
     @staticmethod
     def plot_error_curve(error_curve: np.ndarray, sr: int,
-                         title: str = "Error Convergence") -> None:
+                         title: str = "Error Convergence",
+                         save_path: str | None = None,
+                         show: bool = True) -> None:
         """绘制自适应滤波误差收敛曲线"""
-        plt.figure(figsize=(10, 4))
+        fig = plt.figure(figsize=(10, 4))
         t = np.arange(len(error_curve)) / sr
         plt.plot(t, 10 * np.log10(error_curve + 1e-10), linewidth=0.5)
         plt.xlabel("Time (s)")
         plt.ylabel("Squared Error (dB)")
         plt.title(title)
         plt.grid(True, alpha=0.3)
-        plt.show()
+        if save_path is not None:
+            Path(save_path).parent.mkdir(parents=True, exist_ok=True)
+            fig.savefig(save_path, dpi=150)
+        if show:
+            plt.show()
+        else:
+            plt.close(fig)

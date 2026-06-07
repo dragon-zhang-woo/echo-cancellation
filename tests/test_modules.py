@@ -2,6 +2,7 @@
 
 import sys
 import os
+import subprocess
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'src'))
 
 import numpy as np
@@ -49,6 +50,44 @@ def test_inverse_filter():
     print(f"[PASS] EchoCanceller (MSE={mse:.2e})")
 
 
+def test_multi_echo_generation():
+    sr = 16000
+    gen = EchoGenerator(sr)
+
+    signal = np.zeros(sr, dtype=np.float32)
+    signal[0] = 1.0
+
+    params = [(0.5, 0.1), (0.25, 0.2)]
+    multi_echo = gen.add_multi_echo(signal, params)
+
+    D1 = int(0.1 * sr)
+    D2 = int(0.2 * sr)
+    assert np.isclose(multi_echo[0], 1.0)
+    assert np.isclose(multi_echo[D1], 0.5)
+    assert np.isclose(multi_echo[D2], 0.25)
+
+    print("[PASS] Multi-echo generation")
+
+
+def test_inverse_filter_fir():
+    sr = 16000
+    gen = EchoGenerator(sr)
+    canceller = EchoCanceller(sr)
+
+    rng = np.random.RandomState(7)
+    original = (rng.randn(sr * 2) * 0.1).astype(np.float32)
+
+    alpha, delay_sec = 0.5, 0.1
+    D = int(delay_sec * sr)
+    echo = gen.add_single_echo(original, alpha, delay_sec)
+    cleaned = canceller.inverse_filter_fir(echo, alpha, D)
+
+    mse = Evaluator.mse(original[D:], cleaned[D:])
+    assert mse < 1e-5, f"FIR inverse approximation MSE too large: {mse}"
+
+    print(f"[PASS] FIR inverse filter (MSE={mse:.2e})")
+
+
 def test_adaptive_filter():
     sr = 16000
     gen = EchoGenerator(sr)
@@ -76,6 +115,41 @@ def test_adaptive_filter():
     assert steady_mse < 0.01, f"NLMS steady-state MSE too large: {steady_mse}"
 
     print(f"[PASS] AdaptiveFilter (steady-state MSE={steady_mse:.4f})")
+
+
+def test_lms_nlms_comparison():
+    sr = 16000
+    gen = EchoGenerator(sr)
+    canceller = EchoCancellerAdaptive(sr)
+
+    rng = np.random.RandomState(99)
+    original = (rng.randn(sr * 2) * 0.1).astype(np.float32)
+
+    alpha, delay_sec = 0.5, 0.05
+    D = int(delay_sec * sr)
+    echo = gen.add_single_echo(original, alpha, delay_sec)
+    filter_order = D + 32
+
+    _, lms_error = canceller.cancel(
+        original, echo, filter_order=filter_order,
+        mu=0.001, algorithm="lms"
+    )
+    _, nlms_error = canceller.cancel(
+        original, echo, filter_order=filter_order,
+        mu=0.1, algorithm="nlms"
+    )
+
+    steady = len(original) * 3 // 4
+    lms_objective = np.mean(lms_error[steady:])
+    nlms_objective = np.mean(nlms_error[steady:])
+    assert nlms_objective < lms_objective, (
+        "NLMS should reduce the adaptive-filter objective faster than LMS: "
+        f"nlms={nlms_objective}, lms={lms_objective}"
+    )
+
+    print(f"[PASS] LMS/NLMS comparison "
+          f"(LMS objective={lms_objective:.4f}, "
+          f"NLMS objective={nlms_objective:.4f})")
 
 
 def test_parameter_estimation():
@@ -123,12 +197,49 @@ def test_snr_metrics():
     print(f"[PASS] Evaluator metrics (SNR improvement={imp:.2f} dB)")
 
 
+def test_main_script_runs():
+    repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
+    env = os.environ.copy()
+    env["MPLBACKEND"] = "Agg"
+
+    result = subprocess.run(
+        [sys.executable, "src/main.py"],
+        cwd=repo_root,
+        env=env,
+        text=True,
+        capture_output=True,
+        timeout=90
+    )
+    assert result.returncode == 0, result.stderr
+
+    expected_outputs = [
+        "known_original.wav",
+        "known_echo.wav",
+        "known_cleaned.wav",
+        "known_comparison.png",
+        "adaptive_original.wav",
+        "adaptive_echo.wav",
+        "adaptive_cleaned.wav",
+        "adaptive_comparison.png",
+        "adaptive_error_curve.png",
+    ]
+    for filename in expected_outputs:
+        path = os.path.join(repo_root, "data", "results", filename)
+        assert os.path.exists(path), f"Missing output artifact: {filename}"
+
+    print("[PASS] Main script runs and writes result artifacts")
+
+
 if __name__ == "__main__":
     test_echo_generator()
     test_inverse_filter()
+    test_multi_echo_generation()
+    test_inverse_filter_fir()
     test_adaptive_filter()
+    test_lms_nlms_comparison()
     test_parameter_estimation()
     test_snr_metrics()
+    test_main_script_runs()
     print("\n" + "=" * 50)
     print("All tests passed!")
     print("=" * 50)
